@@ -122,6 +122,7 @@ When `BDH_QUERY_REWRITE_ENABLED=true`, the bridge adds an LLM-based preprocessin
 | `BDH_REWRITE_PROMPT_FILE` | empty | Path to custom Markdown prompt file |
 | `BDH_CONTEXT_MESSAGES_N` | `6` | Number of conversation_history messages to include |
 | `BDH_CONTEXT_MSG_MAX_CHARS` | `200` | Max chars per context message |
+| `BDH_CONTEXT_BUDGET_CHARS` | `4000` | Size of the injected background context, clamped 500–32000; sent to BDH as `context_budget_chars` so the Harness shares it across the ranked notes |
 | `BDH_REWRITE_MAX_VARIANTS` | `10` (v2 cap: `3`) | Legacy/provider variant bound; v2 never sends more than 3 retrieval variants |
 | `BDH_PER_TURN_TIMEOUT` | `60` | Automatic per-turn write timeout, clamped 5–600s; fit it to local completion latency |
 | `BDH_PER_TURN_MAX_INFLIGHT` | `4` | Max concurrent per-turn write workers, clamped 1–32; a write arriving with all busy is dropped and logged |

@@ -351,6 +351,13 @@ _CONTEXT_MESSAGES_N = _bounded_int(
 _CONTEXT_MSG_MAX_CHARS = _bounded_int(
     os.environ.get("BDH_CONTEXT_MSG_MAX_CHARS", "200"), 200, maximum=1000
 )
+# Size of the private background context injected into a turn. The bridge
+# sends it to BDH with every automatic retrieval so the Harness shares that
+# room across the ranked notes, instead of returning a larger context that
+# would then be cut here mid-note.
+_CONTEXT_BUDGET_CHARS = _bounded_int(
+    os.environ.get("BDH_CONTEXT_BUDGET_CHARS", "4000"), 4000, minimum=500, maximum=32000
+)
 # Max number of search/query variants accepted from an LLM rewrite. Extras are
 # dropped; duplicates/empty strings are filtered out. This keeps the bridge
 # provider-agnostic regardless of how an LLM names the array.
@@ -1463,6 +1470,7 @@ def _bdh_query_sync(query_text, user_prompt=None, source=None, timeout=60,
     }
     if source == "automatic_retrieval" and not learn:
         payload["include_context"] = True
+        payload["context_budget_chars"] = _CONTEXT_BUDGET_CHARS
     vault_id = _resolve_vault_id(vault_id)
     if vault_id:
         payload["vault_id"] = vault_id
@@ -1546,7 +1554,10 @@ def _format_bdh_context(result):
             # Scores, note titles, and query rewrites are routing metadata, not
             # knowledge. Do not turn them into user-visible/raw model context.
             return ""
-    context_text = context_text.strip()[:4000]
+    # A Harness that honours ``context_budget_chars`` already returns a context
+    # of this size with every note represented. The cut below only bites on a
+    # synthesized response or on an older Harness that ignores the budget.
+    context_text = context_text.strip()[:_CONTEXT_BUDGET_CHARS]
     return "\n".join([
         "<private_background_context>",
         "The following is private background knowledge retrieved for this turn.",

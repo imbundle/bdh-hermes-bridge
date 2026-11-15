@@ -536,7 +536,55 @@ def test_sync_query_marks_automatic_retrieval_read_only(monkeypatch):
     assert captured["data"]["learn"] is False
     assert captured["data"]["respond"] is False
     assert captured["data"]["include_context"] is True
+    assert captured["data"]["context_budget_chars"] == bridge._CONTEXT_BUDGET_CHARS
     assert captured["data"]["source"] == "automatic_retrieval"
+
+
+def test_sync_query_sends_no_context_budget_on_the_write_path(monkeypatch):
+    captured = {}
+
+    def fake_request(endpoint, data, **kwargs):
+        captured.update(data=data)
+        return {"response": "ok"}
+
+    monkeypatch.setattr(bridge, "_bdh_request", fake_request)
+    bridge._bdh_query_sync("technical query", source="assistant_response", timeout=2, retries=1)
+    assert "include_context" not in captured["data"]
+    assert "context_budget_chars" not in captured["data"]
+
+
+def test_context_budget_is_configurable_and_reaches_the_harness(monkeypatch):
+    captured = {}
+
+    def fake_request(endpoint, data, **kwargs):
+        captured.update(data=data)
+        return {"response": ""}
+
+    monkeypatch.setattr(bridge, "_bdh_request", fake_request)
+    monkeypatch.setattr(bridge, "_CONTEXT_BUDGET_CHARS", 1200)
+    bridge._bdh_query_sync(
+        "technical query", source="automatic_retrieval", learn=False, timeout=2, retries=1
+    )
+    assert captured["data"]["context_budget_chars"] == 1200
+
+
+def test_packed_context_within_budget_is_injected_whole(monkeypatch):
+    monkeypatch.setattr(bridge, "_CONTEXT_BUDGET_CHARS", 4000)
+    packed = "## First\n" + "a" * 2500 + " […]\n\n## Second\n" + "b" * 1400
+    assert len(packed) <= 4000
+    context = bridge._format_bdh_context({"response": "", "retrieved_context": packed})
+    assert packed in context
+    assert "## Second\n" + "b" * 1400 in context
+
+
+def test_context_from_a_harness_ignoring_the_budget_is_still_capped(monkeypatch):
+    monkeypatch.setattr(bridge, "_CONTEXT_BUDGET_CHARS", 1000)
+    context = bridge._format_bdh_context({
+        "response": "",
+        "retrieved_context": "## Only note\n" + "x" * 8000,
+    })
+    body = context.split("\n", 4)[4].rsplit("\n", 1)[0]
+    assert len(body) == 1000
 
 
 def test_sync_query_omits_vault_when_not_selected(monkeypatch):

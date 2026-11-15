@@ -14,7 +14,8 @@ def test_async_write_inherits_default_profile_scope_under_multiplex(monkeypatch)
     sent, completed = [], []
     monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", True)
     monkeypatch.setenv("BDH_VAULT_ID", "other-profile-vault")
-    monkeypatch.setattr(secret_scope, "_LAUNCH_BODY_SCOPE", secret_scope.ContextVar("test_launch_scope", default=None))
+    if hasattr(secret_scope, "_LAUNCH_BODY_SCOPE"):
+        monkeypatch.setattr(secret_scope, "_LAUNCH_BODY_SCOPE", secret_scope.ContextVar("test_launch_scope", default=None))
     monkeypatch.setattr(bridge, "_bdh_request", lambda endpoint, payload, **kwargs: sent.append(payload) or {})
     token = secret_scope.set_secret_scope({})
     try:
@@ -31,7 +32,8 @@ def test_concurrent_profiles_keep_dispatch_scope_and_explicit_vault_wins(monkeyp
     sent = []
     release = threading.Event()
     monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", True)
-    monkeypatch.setattr(secret_scope, "_LAUNCH_BODY_SCOPE", secret_scope.ContextVar("test_launch_scope", default=None))
+    if hasattr(secret_scope, "_LAUNCH_BODY_SCOPE"):
+        monkeypatch.setattr(secret_scope, "_LAUNCH_BODY_SCOPE", secret_scope.ContextVar("test_launch_scope", default=None))
     original = bridge._resolve_vault_id
 
     def delayed_resolve(explicit):
@@ -63,7 +65,8 @@ def test_concurrent_profiles_keep_dispatch_scope_and_explicit_vault_wins(monkeyp
 def test_unscoped_multiplex_write_fails_closed(monkeypatch):
     sent, done = [], []
     monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", True)
-    monkeypatch.setattr(secret_scope, "_LAUNCH_BODY_SCOPE", secret_scope.ContextVar("test_launch_scope", default=None))
+    if hasattr(secret_scope, "_LAUNCH_BODY_SCOPE"):
+        monkeypatch.setattr(secret_scope, "_LAUNCH_BODY_SCOPE", secret_scope.ContextVar("test_launch_scope", default=None))
     monkeypatch.setenv("BDH_VAULT_ID", "other-profile-vault")
     monkeypatch.setattr(bridge, "_bdh_request", lambda *args, **kwargs: sent.append(args))
     worker = bridge._bdh_query_async("query", source="assistant_response", on_complete=lambda: done.append(True))

@@ -1485,6 +1485,13 @@ def _bdh_query_sync(query_text, user_prompt=None, source=None, timeout=60,
                         retry_on_timeout=False)
 
 
+def _is_bare_implementation_plan(value):
+    """Match only the isolated generic plan token, never a contextual query."""
+    return isinstance(value, str) and bool(re.fullmatch(
+        r"\s*`*\s*implementation_plan\s*`*\s*", value, flags=re.IGNORECASE
+    ))
+
+
 def _should_auto_retrieve(message):
     """Skip trivial chatter; retrieve for any substantive user message.
 
@@ -1880,6 +1887,10 @@ def _on_pre_llm_call(**kwargs):
         if not isinstance(msg, str) or not msg.strip():
             return None
         turn_state = _remember_turn_state(kwargs, msg)
+        if _is_bare_implementation_plan(msg):
+            _update_turn_state(kwargs, "", False, False)
+            logger.info("[bdh-bridge] query guard: automatic bare plan message skipped")
+            return None
         turn_scope = (
             {
                 "vault_id": turn_state.get("vault_id"),
@@ -1964,6 +1975,14 @@ def _on_pre_llm_call(**kwargs):
                     )
                     rewrite_result = None
                 else:
+                    if _is_bare_implementation_plan(rewrite_result.get("query")):
+                        if not _is_bare_implementation_plan(msg) and _should_auto_retrieve(msg):
+                            rewrite_result = dict(rewrite_result, query=msg[:1500])
+                            logger.info("[bdh-bridge] query guard: automatic primary bare plan; using original")
+                        else:
+                            _update_turn_state(kwargs, "", False, False)
+                            logger.info("[bdh-bridge] query guard: automatic primary bare plan; skipped")
+                            return None
                     _update_turn_state(
                         kwargs,
                         rewrite_result.get("query", ""),
@@ -1984,7 +2003,7 @@ def _on_pre_llm_call(**kwargs):
                 # variants so BDH can fuse results instead of receiving keyword soup.
                 bdh_search_query = rewrite_result["query"][:1500]
                 bdh_query_variants = []
-                if rewrite_result.get("search_query"):
+                if rewrite_result.get("search_query") and not _is_bare_implementation_plan(rewrite_result["search_query"]):
                     bdh_query_variants.append({
                         "query": rewrite_result["search_query"][:1500],
                         "language": "rewrite",
@@ -1993,8 +2012,11 @@ def _on_pre_llm_call(**kwargs):
                 bdh_query_variants.extend(
                     {"query": variant[:1500], "language": "rewrite", "weight": 1.0}
                     for variant in rewrite_result.get("sub_queries", [])
-                    if isinstance(variant, str) and variant.strip()
+                    if isinstance(variant, str) and variant.strip() and not _is_bare_implementation_plan(variant)
                 )
+                if (_is_bare_implementation_plan(rewrite_result.get("search_query"))
+                        or any(_is_bare_implementation_plan(v) for v in rewrite_result.get("sub_queries", []))):
+                    logger.info("[bdh-bridge] query guard: automatic bare plan variant dropped")
                 if not bdh_query_variants:
                     bdh_query_variants = None
             else:

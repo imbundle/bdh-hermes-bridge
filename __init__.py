@@ -86,6 +86,7 @@ v0.4.0:
   - Removed dead _write_queue/_queue_lock
 """
 
+import contextvars
 import errno
 import hashlib
 import json
@@ -1663,7 +1664,10 @@ def _bdh_query_async(query_text, user_prompt=None, source="assistant_response",
             _complete()
 
     try:
-        worker = threading.Thread(target=_worker, daemon=not wait)
+        # A thread does not inherit the caller's profile ContextVars. Capture a
+        # separate context per dispatch, preserving profile-scoped vault routing.
+        context = contextvars.copy_context()
+        worker = threading.Thread(target=context.run, args=(_worker,), daemon=not wait)
         worker.start()
     except BaseException:
         # The worker never ran, so its finally will not release the slot.
